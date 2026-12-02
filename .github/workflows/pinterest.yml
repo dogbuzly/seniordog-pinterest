@@ -1,0 +1,41 @@
+name: Auto Pin to Pinterest (Free)
+
+# Runs 3x/day US Eastern time. GitHub cron is UTC by default.
+# EST = UTC-5, EDT = UTC-4. These times = 08:07, 13:07, 20:07 EST
+# in winter, 09:07 / 14:07 / 21:07 EDT in summer — acceptable spread.
+# Use odd minute 7 to avoid the top-of-hour crush.
+on:
+  schedule:
+    - cron: '7 13,18,1 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  pin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - name: Post due pins
+        env:
+          PINTEREST_ACCESS_TOKEN: ${{ secrets.PINTEREST_ACCESS_TOKEN }}
+          PINTEREST_REFRESH_TOKEN: ${{ secrets.PINTEREST_REFRESH_TOKEN }}
+          PINTEREST_CLIENT_ID: ${{ secrets.PINTEREST_CLIENT_ID }}
+          PINTEREST_CLIENT_SECRET: ${{ secrets.PINTEREST_CLIENT_SECRET }}
+          IMAGE_BASE_URL: ${{ secrets.IMAGE_BASE_URL }}
+          # 1 pin/run x 3 runs/day = 3 pins/day, so the 90-pin queue
+          # lasts the full 30 days (was '2' = 6/day, done in ~15 days).
+          MAX_PINS_PER_RUN: '1'
+        run: python pin.py
+      - name: Save posted log
+        run: |
+          git config user.name "muse-bot"
+          git config user.email "bot@example.com"
+          git add posted.json || true
+          git diff --cached --quiet || git commit -m "Mark pins posted $(date -u +%F)" && git push || true
